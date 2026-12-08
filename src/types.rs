@@ -800,7 +800,8 @@ impl Serialize for LargeBlobAuthenticationInput {
 
 /// What `credential.getClientExtensionResults()` returned in the browser, one field per extension.
 ///
-/// Shared by [`RegistrationCredential`] and [`AuthenticationCredential`]; supporting another
+/// Shared by [`RegistrationCredential`](crate::RegistrationCredential) and
+/// [`AuthenticationCredential`](crate::AuthenticationCredential); supporting another
 /// extension means adding a field here.
 #[derive(Deserialize, Debug, Default)]
 #[non_exhaustive]

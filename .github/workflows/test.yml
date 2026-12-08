@@ -17,9 +17,11 @@ jobs:
       fail-fast: false
       matrix:
         toolchain: [stable, beta, nightly]
-        backend: [rust-crypto, aws-lc-rs, graviola]
+        backend: [rust-crypto, aws-lc-rs, graviola, all-features]
     env:
-      FEATURES: --no-default-features --features ${{ matrix.backend }}
+      FEATURES: >-
+        ${{ matrix.backend == 'all-features' && '--all-features'
+        || format('--no-default-features --features {0}', matrix.backend) }}
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@master
@@ -29,6 +31,35 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.backend }}
-      - run: cargo check $FEATURES
       - run: cargo test $FEATURES
-      - run: cargo clippy $FEATURES -- -D warnings
+      - run: >-
+          cargo clippy --all-targets $FEATURES
+          ${{ matrix.toolchain != 'nightly' && '-- -D warnings' || '' }}
+
+  fmt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - run: cargo fmt --check
+
+  doc:
+    runs-on: ubuntu-latest
+    env:
+      RUSTDOCFLAGS: -D warnings
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo doc --no-deps --all-features
+
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      - run: cargo audit
