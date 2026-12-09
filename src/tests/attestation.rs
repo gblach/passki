@@ -15,8 +15,8 @@
 use super::helpers::{
     create_test_attestation_object, create_test_attestation_object_with_counter, rp_id_hash,
 };
-use crate::Passki;
 use crate::types::cbor_int;
+use crate::{Passki, PasskiError};
 use ciborium::Value;
 use p256::ecdsa::signature::Signer;
 use p256::elliptic_curve::Generate;
@@ -28,7 +28,7 @@ fn passki() -> Passki {
 
 /// A `packed` self-attestation object signed by a fresh ES256 key, returned with the client data
 /// hash it was signed over.
-fn build_packed_self_attestation(alg: i32) -> (Vec<u8>, Vec<u8>) {
+fn build_packed_self_attestation(alg: i64) -> (Vec<u8>, Vec<u8>) {
     let key_pair = p256::ecdsa::SigningKey::generate();
 
     let point = key_pair.verifying_key().to_sec1_point(false);
@@ -124,6 +124,17 @@ fn test_verify_packed_self_attestation_algorithm_mismatch() {
         .unwrap_err();
 
     assert!(err.to_string().contains("does not match credential key"));
+}
+
+#[test]
+fn test_verify_packed_self_attestation_alg_out_of_range() {
+    // Truncated to 32 bits this would read as -7, the ES256 the credential key really uses.
+    let (bytes, client_data_hash) = build_packed_self_attestation((1 << 32) - 7);
+    let err = passki()
+        .verify_attestation(&bytes, &client_data_hash)
+        .unwrap_err();
+
+    assert!(matches!(err, PasskiError::MissingAttStmtField(field) if field == "alg"));
 }
 
 #[test]

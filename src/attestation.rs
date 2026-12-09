@@ -138,7 +138,7 @@ fn verify_packed(
     client_data_hash: &[u8],
 ) -> Result<Evidence> {
     let map = att_map(att_stmt)?;
-    let alg = att_int(map, "alg")? as i32;
+    let alg = att_int(map, "alg")?;
     let sig = att_bytes(map, "sig")?;
 
     let mut signed_data = auth_data.to_vec();
@@ -236,7 +236,7 @@ fn verify_android_key(
     client_data_hash: &[u8],
 ) -> Result<Evidence> {
     let map = att_map(att_stmt)?;
-    let alg = att_int(map, "alg")? as i32;
+    let alg = att_int(map, "alg")?;
     let sig = att_bytes(map, "sig")?;
     let x5c = att_x5c(map)?.ok_or_else(|| {
         PasskiError::InvalidAttestation("android-key attestation is missing x5c".to_string())
@@ -283,7 +283,7 @@ fn verify_tpm(
             "Unsupported TPM version".to_string(),
         ));
     }
-    let alg = att_int(map, "alg")? as i32;
+    let alg = att_int(map, "alg")?;
     let sig = att_bytes(map, "sig")?;
     let cert_info = att_bytes(map, "certInfo")?;
     let pub_area = att_bytes(map, "pubArea")?;
@@ -417,7 +417,7 @@ fn att_bytes<'a>(map: &'a [(Value, Value)], key: &str) -> Result<&'a [u8]> {
         .ok_or_else(|| PasskiError::MissingAttStmtField(key.to_string()))
 }
 
-fn att_int(map: &[(Value, Value)], key: &str) -> Result<i64> {
+fn att_int(map: &[(Value, Value)], key: &str) -> Result<i32> {
     cbor_text(map, key)
         .and_then(Value::as_integer)
         .and_then(|i| i.try_into().ok())
