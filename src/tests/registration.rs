@@ -15,7 +15,7 @@
 use super::helpers::{
     create_eddsa_cose_key, create_es256_cose_key, create_es384_cose_key, create_rs256_cose_key,
     create_test_attestation_object, create_test_attestation_object_with_counter,
-    create_test_client_data_json,
+    create_test_client_data_json, rp_id_hash,
 };
 use crate::*;
 
@@ -790,4 +790,31 @@ fn test_validate_cose_key_rejects_rsa_modulus_out_of_range() {
     let err = Passki::validate_cose_key(&create_rs256_cose_key(&[0xffu8; 1025], &[1, 0, 1]), -257)
         .unwrap_err();
     assert!(matches!(err, PasskiError::InvalidCoseKey(_)));
+}
+
+/// Authenticator data for a registration whose credential ID is `cred_id_len` bytes long.
+fn auth_data_with_credential_id_len(cred_id_len: u16) -> Vec<u8> {
+    let mut auth_data = rp_id_hash("localhost");
+    auth_data.push(0x41); // UP | AT
+    auth_data.extend_from_slice(&0u32.to_be_bytes());
+    auth_data.extend_from_slice(&[0u8; 16]);
+    auth_data.extend_from_slice(&cred_id_len.to_be_bytes());
+    auth_data.extend(std::iter::repeat_n(1u8, cred_id_len.into()));
+    auth_data.extend_from_slice(&create_eddsa_cose_key(&[4u8; 32]));
+    auth_data
+}
+
+#[test]
+fn test_parse_auth_data_credential_id_length_limit() {
+    let passki = Passki::new("localhost", &["http://localhost:3000"], "Test App");
+
+    let parsed = passki
+        .parse_auth_data(&auth_data_with_credential_id_len(1023))
+        .unwrap();
+    assert_eq!(parsed.credential_id.len(), 1023);
+
+    let err = passki
+        .parse_auth_data(&auth_data_with_credential_id_len(1024))
+        .unwrap_err();
+    assert!(matches!(err, PasskiError::InvalidAuthenticatorData));
 }

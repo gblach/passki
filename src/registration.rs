@@ -552,6 +552,10 @@ impl Passki {
         aaguid.copy_from_slice(&auth_data_bytes[37..53]);
 
         let cred_id_len = u16::from_be_bytes([auth_data_bytes[53], auth_data_bytes[54]]) as usize;
+        // The length field allows 65535, but WebAuthn caps credential IDs at 1023 bytes.
+        if cred_id_len > 1023 {
+            return Err(PasskiError::InvalidAuthenticatorData);
+        }
         let cose_key_offset = 55 + cred_id_len;
 
         if auth_data_bytes.len() < cose_key_offset {
