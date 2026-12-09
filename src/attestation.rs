@@ -430,6 +430,8 @@ fn att_text<'a>(map: &'a [(Value, Value)], key: &str) -> Result<&'a str> {
         .ok_or_else(|| PasskiError::MissingAttStmtField(key.to_string()))
 }
 
+const MAX_X5C_LEN: usize = 8;
+
 /// Returns the `x5c` certificate chain from an `attStmt` map, if present and non-empty.
 fn att_x5c(map: &[(Value, Value)]) -> Result<Option<Vec<Vec<u8>>>> {
     let array = match cbor_text(map, "x5c") {
@@ -441,6 +443,14 @@ fn att_x5c(map: &[(Value, Value)]) -> Result<Option<Vec<Vec<u8>>>> {
 
     if array.is_empty() {
         return Ok(None);
+    }
+
+    // Real chains have 1 to 4 certificates. Without a cap the count is bounded only by the
+    // request body size, and validating the chain costs a signature check per certificate.
+    if array.len() > MAX_X5C_LEN {
+        return Err(PasskiError::InvalidAttestation(format!(
+            "x5c has more than {MAX_X5C_LEN} certificates"
+        )));
     }
 
     let chain = array

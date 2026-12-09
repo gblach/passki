@@ -352,6 +352,28 @@ fn test_default_policy_leaves_a_chain_unverified() {
 }
 
 #[test]
+fn test_x5c_longer_than_eight_certificates_is_rejected() {
+    let root = TestCert::root("Passki Test Root");
+    let leaf = root.leaf("Passki Attestation");
+
+    let mut chain = vec![&leaf];
+    chain.extend([&root; 7]);
+    let (bytes, client_data_hash) = packed_attestation(&chain);
+    assert!(
+        passki()
+            .verify_attestation(&bytes, &client_data_hash)
+            .is_ok()
+    );
+
+    chain.push(&root);
+    let (bytes, client_data_hash) = packed_attestation(&chain);
+    let err = passki()
+        .verify_attestation(&bytes, &client_data_hash)
+        .unwrap_err();
+    assert!(matches!(err, PasskiError::InvalidAttestation(_)));
+}
+
+#[test]
 fn test_compressed_attestation_key_depends_on_the_backend() {
     let root = TestCert::root("Passki Test Root");
     let leaf = root.issue_with("Passki Attestation", Role::Leaf, current(), true);
