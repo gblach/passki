@@ -90,6 +90,8 @@
 //! - Pass existing passkeys as exclusions so a user cannot register the same one twice
 //! - User IDs must be at least 16 bytes (a UUID or random bytes)
 
+#![forbid(unsafe_code)]
+
 mod attestation;
 mod authentication;
 mod client_data;
