@@ -315,6 +315,7 @@ impl Passki {
     ///
     /// Returns an error if:
     /// * The credential is not in the allowed list
+    /// * The credential is not `stored_passkey`
     /// * The client data is invalid
     /// * The challenge doesn't match
     /// * The origin doesn't match
@@ -332,6 +333,9 @@ impl Passki {
             && !state.allowed_credentials.contains(&credential_id)
         {
             return Err(PasskiError::CredentialNotAllowed);
+        }
+        if credential_id != stored_passkey.credential_id {
+            return Err(PasskiError::CredentialIdMismatch);
         }
 
         let client_data_bytes = Self::base64_decode(&credential.response.client_data_json)?;

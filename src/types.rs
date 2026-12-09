@@ -137,8 +137,8 @@ pub enum PasskiError {
     CredentialNotAllowed,
 
     /// The credential ID reported by the client did not match the one in the attested credential
-    /// data.
-    #[error("Credential ID mismatch between client and attested credential data")]
+    /// data, or the stored passkey given for an authentication.
+    #[error("Credential ID mismatch")]
     CredentialIdMismatch,
 
     /// The COSE algorithm identifier is not supported.

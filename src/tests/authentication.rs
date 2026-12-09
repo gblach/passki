@@ -727,6 +727,43 @@ fn test_finish_passkey_authentication_usernameless() {
 }
 
 #[test]
+fn test_finish_passkey_authentication_stored_passkey_mismatch() {
+    let passki = Passki::new("localhost", &["http://localhost:3000"], "Test App");
+
+    let stored_passkey = StoredPasskey {
+        credential_id: vec![1u8; 16],
+        public_key: vec![2u8; 64],
+        counter: 5,
+        algorithm: -7,
+        ..Default::default()
+    };
+
+    let (_challenge, state) = passki
+        .start_passkey_authentication(&[], AuthenticationOptions::default())
+        .unwrap();
+
+    let authenticator_data = create_test_authenticator_data(6, 0x01);
+    let client_data_json =
+        create_test_auth_client_data_json(&state.challenge, "http://localhost:3000");
+
+    // The server looked up a different passkey than the one the client used.
+    let credential = AuthenticationCredential {
+        raw_id: Passki::base64_encode(&[99u8; 16]),
+        response: AuthenticationResponse {
+            client_data_json: Passki::base64_encode(&client_data_json),
+            authenticator_data: Passki::base64_encode(&authenticator_data),
+            signature: Passki::base64_encode(&[9u8; 64]),
+            user_handle: None,
+        },
+        client_extension_results: None,
+        authenticator_attachment: None,
+    };
+
+    let result = passki.finish_passkey_authentication(&credential, &state, &stored_passkey);
+    assert!(matches!(result, Err(PasskiError::CredentialIdMismatch)));
+}
+
+#[test]
 fn test_authentication_result_debug_hides_secrets() {
     let result = AuthenticationResult {
         credential_id: vec![1, 2],
