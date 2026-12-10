@@ -128,7 +128,7 @@ stored_passkey.bs = result.bs;
 
 ## Requirements
 
-- Rust 1.88 or later (Edition 2024)
+- Rust 1.89 or later (Edition 2024)
 
 ## Examples
 
