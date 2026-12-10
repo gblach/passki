@@ -196,9 +196,9 @@ filling in:
 - [x] `RegistrationResponseJSON` and `AuthenticationResponseJSON` request shapes
 - [x] Signal API
 - [x] `hints` (`security-key` / `client-device` / `hybrid`)
-- [ ] `attestationFormats`
+- [x] `attestationFormats`
 - [x] `evalByCredential` in the `prf` extension
-- [ ] `compound` attestation statement format
+- [x] `compound` attestation statement format
 - [x] Cross-origin ceremonies in iframes, verifying `topOrigin`
 
 ### Defined outside WebAuthn

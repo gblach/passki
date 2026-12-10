@@ -46,6 +46,10 @@ pub struct RegistrationChallenge {
     /// Attestation conveyance preference.
     pub attestation: AttestationConveyancePreference,
 
+    /// Attestation statement formats to ask for, most preferred first. Omitted when empty.
+    #[serde(rename = "attestationFormats", skip_serializing_if = "Vec::is_empty")]
+    pub attestation_formats: Vec<AttestationStatementFormat>,
+
     /// Authenticator selection criteria.
     #[serde(rename = "authenticatorSelection")]
     pub authenticator_selection: AuthenticatorSelection,
@@ -145,6 +149,11 @@ pub struct RegistrationOptions<'a> {
     /// Attestation conveyance preference.
     pub attestation: AttestationConveyancePreference,
 
+    /// Attestation statement formats to steer the authenticator toward, most preferred first.
+    /// A hint only: the client may ignore it, and the response is not checked against it. Empty
+    /// leaves the choice to the authenticator.
+    pub attestation_formats: Vec<AttestationStatementFormat>,
+
     /// Resident key requirement.
     pub resident_key: ResidentKeyRequirement,
 
@@ -171,6 +180,7 @@ impl Default for RegistrationOptions<'_> {
         Self {
             timeout: 60000,
             attestation: AttestationConveyancePreference::None,
+            attestation_formats: Vec::new(),
             resident_key: ResidentKeyRequirement::Preferred,
             user_verification: UserVerificationRequirement::Preferred,
             authenticator_attachment: None,
@@ -284,6 +294,7 @@ impl Passki {
                 .collect(),
             timeout: options.timeout,
             attestation: options.attestation,
+            attestation_formats: options.attestation_formats,
             authenticator_selection: AuthenticatorSelection {
                 authenticator_attachment: options.authenticator_attachment,
                 resident_key: options.resident_key,

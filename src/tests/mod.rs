@@ -23,6 +23,7 @@ mod backup_flags;
 mod base64;
 mod captured;
 mod client_data;
+mod compound;
 mod cred_props;
 mod cred_protect;
 mod cross_origin;

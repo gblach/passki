@@ -35,7 +35,7 @@ use x509_cert::spki::AlgorithmIdentifierOwned;
 const OID_APPLE_NONCE: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113635.100.8.2");
 
 /// Authenticator data registering `credential_key`.
-fn auth_data(credential_key: &SigningKey) -> Vec<u8> {
+pub(super) fn auth_data(credential_key: &SigningKey) -> Vec<u8> {
     let point = credential_key.verifying_key().to_sec1_point(false);
     let point = point.as_bytes();
 
@@ -51,7 +51,7 @@ fn auth_data(credential_key: &SigningKey) -> Vec<u8> {
 }
 
 /// `SEQUENCE { [1] EXPLICIT OCTET STRING nonce }`
-fn nonce_extension(nonce: &[u8]) -> Extension {
+pub(super) fn nonce_extension(nonce: &[u8]) -> Extension {
     let mut value = vec![
         0x30,
         nonce.len() as u8 + 4,
@@ -70,7 +70,7 @@ fn nonce_extension(nonce: &[u8]) -> Extension {
 }
 
 /// A credential certificate for `subject_key`, issued by `root`.
-fn credential_cert(
+pub(super) fn credential_cert(
     root: &TestCert,
     subject_key: &SigningKey,
     extensions: Vec<Extension>,

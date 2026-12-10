@@ -17,7 +17,8 @@
 //! An attestation statement is the authenticator's signed claim about what kind of hardware
 //! it is. Each vendor ecosystem has its own format; this module handles `packed`, `fido-u2f`,
 //! `android-key`, `tpm` and `apple`, checking the statement's signature or nonce and the structure
-//! of the certificate it carries.
+//! of the certificate it carries. A `compound` statement bundles several of these, all of which
+//! must pass.
 //!
 //! Whether that certificate leads back to a root the relying party trusts is a separate question,
 //! answered by [`crate::trust`] afterwards.
@@ -77,26 +78,47 @@ enum Evidence {
     },
 }
 
-impl Passki {
-    /// Applies the configured trust policy to the evidence, giving the attestation type to record
-    /// on the credential.
-    fn resolve_attestation_type(&self, evidence: Evidence) -> Result<AttestationType> {
-        let (chain, anchored) = match evidence {
-            Evidence::Unchained(attestation_type) => {
-                if self.attestation_policy == AttestationTrustPolicy::Required {
-                    return Err(PasskiError::MissingAttestationChain);
-                }
-                return Ok(attestation_type);
-            }
-            Evidence::Chained { chain, anchored } => (chain, anchored),
-        };
+/// Ranks what an attestation type tells about the authenticator, so a `compound` statement can
+/// report its strongest part.
+fn strength(attestation_type: AttestationType) -> u8 {
+    match attestation_type {
+        AttestationType::None => 0,
+        AttestationType::SelfAttested => 1,
+        AttestationType::Unverified => 2,
+        AttestationType::Basic | AttestationType::AttCa | AttestationType::AnonCa => 3,
+    }
+}
 
-        if self.attestation_policy == AttestationTrustPolicy::Ignore {
-            return Ok(AttestationType::Unverified);
+impl Passki {
+    /// Applies the configured trust policy to the evidence of every statement, giving the
+    /// attestation type to record on the credential: the strongest one. Every chain must pass,
+    /// and [`AttestationTrustPolicy::Required`] needs at least one.
+    fn resolve_attestation_type(&self, evidence: Vec<Evidence>) -> Result<AttestationType> {
+        let mut chained = false;
+        let mut strongest = AttestationType::None;
+
+        for item in evidence {
+            let attestation_type = match item {
+                Evidence::Unchained(attestation_type) => attestation_type,
+                Evidence::Chained { chain, anchored } => {
+                    chained = true;
+                    if self.attestation_policy == AttestationTrustPolicy::Ignore {
+                        AttestationType::Unverified
+                    } else {
+                        validate_trust_path(&chain, &self.attestation_anchors)?;
+                        anchored
+                    }
+                }
+            };
+            if strength(attestation_type) > strength(strongest) {
+                strongest = attestation_type;
+            }
         }
 
-        validate_trust_path(&chain, &self.attestation_anchors)?;
-        Ok(anchored)
+        if !chained && self.attestation_policy == AttestationTrustPolicy::Required {
+            return Err(PasskiError::MissingAttestationChain);
+        }
+        Ok(strongest)
     }
 
     /// Parses an attestation object and verifies its statement, dispatching on the format
@@ -112,21 +134,83 @@ impl Passki {
             fmt.ok_or_else(|| PasskiError::InvalidAttestationObject("Missing fmt".to_string()))?;
 
         let evidence = match fmt.as_str() {
-            "none" => Evidence::Unchained(AttestationType::None),
-            "packed" => verify_packed(&att_stmt, &auth_data, &parsed, client_data_hash)?,
-            "fido-u2f" => verify_fido_u2f(&att_stmt, &auth_data, &parsed, client_data_hash)?,
-            "android-key" => verify_android_key(&att_stmt, &auth_data, &parsed, client_data_hash)?,
-            "tpm" => verify_tpm(&att_stmt, &auth_data, &parsed, client_data_hash)?,
-            "apple" => verify_apple(&att_stmt, &auth_data, &parsed, client_data_hash)?,
-            other => {
-                return Err(PasskiError::UnsupportedAttestationFormat(other.to_string()));
-            }
+            "compound" => verify_compound(&att_stmt, &auth_data, &parsed, client_data_hash)?,
+            other => vec![verify_statement(
+                other,
+                &att_stmt,
+                &auth_data,
+                &parsed,
+                client_data_hash,
+            )?],
         };
 
         parsed.attestation_type = self.resolve_attestation_type(evidence)?;
 
         Ok(parsed)
     }
+}
+
+const MAX_COMPOUND_LEN: usize = 8;
+
+/// Verifies one statement in any format but `compound`.
+fn verify_statement(
+    fmt: &str,
+    att_stmt: &Value,
+    auth_data: &[u8],
+    parsed: &ParsedAttestation,
+    client_data_hash: &[u8],
+) -> Result<Evidence> {
+    match fmt {
+        "none" => Ok(Evidence::Unchained(AttestationType::None)),
+        "packed" => verify_packed(att_stmt, auth_data, parsed, client_data_hash),
+        "fido-u2f" => verify_fido_u2f(att_stmt, auth_data, parsed, client_data_hash),
+        "android-key" => verify_android_key(att_stmt, auth_data, parsed, client_data_hash),
+        "tpm" => verify_tpm(att_stmt, auth_data, parsed, client_data_hash),
+        "apple" => verify_apple(att_stmt, auth_data, parsed, client_data_hash),
+        other => Err(PasskiError::UnsupportedAttestationFormat(other.to_string())),
+    }
+}
+
+/// Verifies a `compound` statement: an array of at least two `{fmt, attStmt}` statements in
+/// other formats, every one of which must verify.
+fn verify_compound(
+    att_stmt: &Value,
+    auth_data: &[u8],
+    parsed: &ParsedAttestation,
+    client_data_hash: &[u8],
+) -> Result<Vec<Evidence>> {
+    let entries = att_stmt.as_array().ok_or_else(|| {
+        PasskiError::InvalidAttestation("compound attStmt is not an array".to_string())
+    })?;
+    if entries.len() < 2 {
+        return Err(PasskiError::InvalidAttestation(
+            "compound attStmt holds fewer than two statements".to_string(),
+        ));
+    }
+    // Each statement can cost several signature checks, so a client must not choose how many.
+    if entries.len() > MAX_COMPOUND_LEN {
+        return Err(PasskiError::InvalidAttestation(format!(
+            "compound attStmt holds more than {MAX_COMPOUND_LEN} statements"
+        )));
+    }
+
+    entries
+        .iter()
+        .map(|entry| {
+            let map = entry.as_map().ok_or_else(|| {
+                PasskiError::InvalidAttestation("compound statement is not a map".to_string())
+            })?;
+            let fmt = att_text(map, "fmt")?;
+            if fmt == "compound" {
+                return Err(PasskiError::InvalidAttestation(
+                    "compound statement nested in compound".to_string(),
+                ));
+            }
+            let sub_stmt = cbor_text(map, "attStmt")
+                .ok_or_else(|| PasskiError::MissingAttStmtField("attStmt".to_string()))?;
+            verify_statement(fmt, sub_stmt, auth_data, parsed, client_data_hash)
+        })
+        .collect()
 }
 
 /// Verifies a `packed` statement, the modern general-purpose format. With an `x5c` a separate

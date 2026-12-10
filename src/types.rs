@@ -450,6 +450,28 @@ pub enum PublicKeyCredentialHint {
     Hybrid,
 }
 
+/// An attestation statement format the relying party would like the authenticator to use.
+///
+/// Only the formats passki can verify are listed.
+#[derive(Serialize, Clone, Copy, PartialEq, Debug)]
+#[serde(rename_all = "kebab-case")]
+pub enum AttestationStatementFormat {
+    /// The modern general-purpose format.
+    Packed,
+    /// Hardware-backed keys on Android.
+    AndroidKey,
+    /// Windows Hello and other TPM-backed authenticators.
+    Tpm,
+    /// Apple devices.
+    Apple,
+    /// Older U2F security keys.
+    FidoU2f,
+    /// Several statements in other formats, bundled together.
+    Compound,
+    /// No statement.
+    None,
+}
+
 /// Whether the authenticator should store the credential itself.
 ///
 /// A resident (discoverable) credential can be picked from a list without the user typing
