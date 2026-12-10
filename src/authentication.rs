@@ -85,7 +85,7 @@ pub struct AuthenticationState {
 ///
 /// Deserialize the request body into it rather than building it field by field, since the type
 /// is `#[non_exhaustive]`.
-#[derive(Deserialize)]
+#[derive(Deserialize, Debug)]
 #[non_exhaustive]
 pub struct AuthenticationCredential {
     /// The credential ID that was used (base64url-encoded).
@@ -107,7 +107,7 @@ pub struct AuthenticationCredential {
 }
 
 /// The `response` member of an [`AuthenticationCredential`].
-#[derive(Deserialize)]
+#[derive(Deserialize, Debug)]
 #[non_exhaustive]
 pub struct AuthenticationResponse {
     /// The client data JSON (base64url-encoded).

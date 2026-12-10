@@ -269,7 +269,7 @@ pub(crate) fn cbor_int(
 ///
 /// Attestation is the authenticator's signed claim about what model it is. Synced passkeys usually
 /// return nothing regardless of what is asked for.
-#[derive(Serialize, Debug)]
+#[derive(Serialize, Clone, Copy, PartialEq, Debug)]
 #[serde(rename_all = "lowercase")]
 pub enum AttestationConveyancePreference {
     /// No attestation information is requested.
@@ -455,7 +455,7 @@ pub enum PublicKeyCredentialHint {
 /// A resident (discoverable) credential can be picked from a list without the user typing
 /// a username first; otherwise the server must name the credential up front. Storage
 /// on the authenticator is limited, hence the choice.
-#[derive(Serialize, Debug)]
+#[derive(Serialize, Clone, Copy, PartialEq, Debug)]
 #[serde(rename_all = "lowercase")]
 pub enum ResidentKeyRequirement {
     /// Do not create a resident credential.
@@ -487,7 +487,7 @@ pub enum UserVerificationRequirement {
 /// Normally returned by [`crate::Passki::finish_passkey_registration`] or read back from the
 /// database. To build one by hand, start from [`Default`] and assign the fields, since the type
 /// is `#[non_exhaustive]`.
-#[derive(Clone, Serialize, Deserialize, Debug, Default)]
+#[derive(Clone, PartialEq, Serialize, Deserialize, Debug, Default)]
 #[non_exhaustive]
 pub struct StoredPasskey {
     /// The unique identifier for this credential.
@@ -760,7 +760,7 @@ pub struct LargeBlobRegistrationInput {
 }
 
 /// How badly a relying party wants the new credential to support blob storage.
-#[derive(Serialize, Debug)]
+#[derive(Serialize, Clone, Copy, PartialEq, Debug)]
 #[serde(rename_all = "lowercase")]
 pub enum LargeBlobSupport {
     /// Fail the registration when the authenticator cannot store a blob.

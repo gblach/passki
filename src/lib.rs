@@ -120,6 +120,7 @@ pub use types::*;
 /// ceremonies.
 ///
 /// The relying party is the site the passkeys belong to.
+#[derive(Debug)]
 pub struct Passki {
     /// The relying party identifier (typically the domain).
     pub rp_id: String,
