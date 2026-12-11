@@ -67,7 +67,7 @@ use axum::{
 use passki::{
     AllAcceptedCredentialsSignal, AttestationConveyancePreference, AuthenticationChallenge,
     AuthenticationCredential, AuthenticationExtensions, AuthenticationOptions, AuthenticationState,
-    ClientData, CurrentUserDetailsSignal, Passki, PrfAuthenticationInput, PrfEval,
+    ClientData, CurrentUserDetailsSignal, Passki, PasskiError, PrfAuthenticationInput, PrfEval,
     PrfRegistrationInput, RegistrationChallenge, RegistrationCredential, RegistrationExtensions,
     RegistrationOptions, RegistrationState, StoredPasskey, UnknownCredentialSignal,
     UserVerificationRequirement,
@@ -90,9 +90,12 @@ impl IntoResponse for AppError {
     }
 }
 
+/// Library errors can reveal server details, such as the origins it expects, so the client gets a
+/// generic message and the detail goes to the log.
 impl<T: std::fmt::Display> From<T> for AppError {
     fn from(err: T) -> Self {
-        AppError(err.to_string())
+        tracing::warn!("Passkey request failed: {err}");
+        AppError("Passkey request failed".into())
     }
 }
 
@@ -365,11 +368,13 @@ async fn register_start(
     )?;
 
     // Keyed by the challenge, which is what the finish call brings back.
-    state.store.pending_registrations.lock().unwrap().insert(
-        challenge.challenge.clone(),
-        challenge.timeout,
-        reg_state,
-    )?;
+    state
+        .store
+        .pending_registrations
+        .lock()
+        .unwrap()
+        .insert(challenge.challenge.clone(), challenge.timeout, reg_state)
+        .map_err(AppError)?;
 
     Ok(Json(challenge))
 }
@@ -511,11 +516,13 @@ async fn auth_start(
         .start_passkey_authentication(&passkeys, options)?;
 
     // Keyed by the challenge, which is what the finish call brings back.
-    state.store.pending_authentications.lock().unwrap().insert(
-        challenge.challenge.clone(),
-        challenge.timeout,
-        auth_state,
-    )?;
+    state
+        .store
+        .pending_authentications
+        .lock()
+        .unwrap()
+        .insert(challenge.challenge.clone(), challenge.timeout, auth_state)
+        .map_err(AppError)?;
 
     Ok(Json(challenge))
 }
@@ -580,9 +587,21 @@ async fn auth_finish(
         .into_response());
     };
 
-    let result = state
+    let result = match state
         .passki
-        .finish_passkey_authentication(&credential, &auth_state, passkey)?;
+        .finish_passkey_authentication(&credential, &auth_state, passkey)
+    {
+        Ok(result) => result,
+        // The signature was valid, but the counter did not grow: another copy of this passkey may
+        // exist. The sign-in is refused, and the user can still sign in with another passkey.
+        Err(PasskiError::CounterRegression) => {
+            tracing::warn!("Counter regression on a passkey of {username}, it may be cloned");
+            return Err(AppError(
+                "This passkey may have been copied, sign in with another one".into(),
+            ));
+        }
+        Err(err) => return Err(err.into()),
+    };
 
     // Must be stored: if the next login reports a counter that did not grow, the credential
     // has been cloned.

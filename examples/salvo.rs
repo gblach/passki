@@ -57,7 +57,7 @@
 use passki::{
     AllAcceptedCredentialsSignal, AttestationConveyancePreference, AuthenticationChallenge,
     AuthenticationCredential, AuthenticationExtensions, AuthenticationOptions, AuthenticationState,
-    ClientData, CurrentUserDetailsSignal, Passki, PrfAuthenticationInput, PrfEval,
+    ClientData, CurrentUserDetailsSignal, Passki, PasskiError, PrfAuthenticationInput, PrfEval,
     PrfRegistrationInput, RegistrationChallenge, RegistrationCredential, RegistrationExtensions,
     RegistrationOptions, RegistrationState, StoredPasskey, UnknownCredentialSignal,
     UserVerificationRequirement,
@@ -91,6 +91,13 @@ type AppResult<T> = Result<Json<T>, AppError>;
 
 fn err(msg: impl std::fmt::Display) -> AppError {
     AppError(msg.to_string())
+}
+
+/// Library errors can reveal server details, such as the origins it expects, so the client gets a
+/// generic message and the detail goes to the log.
+fn request_failed(detail: impl std::fmt::Display) -> AppError {
+    tracing::warn!("Passkey request failed: {detail}");
+    err("Passkey request failed")
 }
 
 // Storage
@@ -357,7 +364,7 @@ async fn register_start(
             &req.username, // display name
             options,
         )
-        .map_err(err)?;
+        .map_err(request_failed)?;
 
     // Keyed by the challenge, which is what the finish call brings back.
     store
@@ -388,7 +395,7 @@ async fn register_finish(
 
     // The challenge says which pending ceremony this belongs to.
     let client_data =
-        ClientData::from_base64(&credential.response.client_data_json).map_err(err)?;
+        ClientData::from_base64(&credential.response.client_data_json).map_err(request_failed)?;
 
     let state = store
         .pending_registrations
@@ -406,7 +413,7 @@ async fn register_finish(
 
     let passkey = passki
         .finish_passkey_registration(&credential, &state)
-        .map_err(err)?;
+        .map_err(request_failed)?;
     let resident_key = passkey.rk;
     let backup_eligible = passkey.be;
     let backed_up = passkey.bs;
@@ -414,15 +421,16 @@ async fn register_finish(
     let aaguid =
         (passkey.aaguid != [0u8; 16]).then(|| Uuid::from_bytes(passkey.aaguid).to_string());
 
-    let user_id_bytes = Passki::base64_decode(&state.user.id).map_err(err)?;
-    let user_id = Uuid::from_slice(&user_id_bytes).map_err(err)?;
+    let user_id_bytes = Passki::base64_decode(&state.user.id).map_err(request_failed)?;
+    let user_id = Uuid::from_slice(&user_id_bytes).map_err(request_failed)?;
 
     let mut users = store.users.lock().unwrap();
     // Checked again, because someone else may have created the account since the start call.
     check_may_register(&users, signed_in.as_deref(), &state.user.name)?;
     if !users.contains_key(&state.user.name) {
         let cookie = start_session(store, &state.user.name);
-        res.add_header(SET_COOKIE, cookie, true).map_err(err)?;
+        res.add_header(SET_COOKIE, cookie, true)
+            .map_err(request_failed)?;
     }
 
     let user = users
@@ -512,7 +520,7 @@ async fn auth_start(
 
     let (challenge, state) = passki
         .start_passkey_authentication(&passkeys, options)
-        .map_err(err)?;
+        .map_err(request_failed)?;
 
     // Keyed by the challenge, which is what the finish call brings back.
     store
@@ -541,7 +549,7 @@ async fn auth_finish(
 
     // The challenge says which pending ceremony this belongs to.
     let client_data =
-        ClientData::from_base64(&credential.response.client_data_json).map_err(err)?;
+        ClientData::from_base64(&credential.response.client_data_json).map_err(request_failed)?;
 
     let state = store
         .pending_authentications
@@ -550,15 +558,15 @@ async fn auth_finish(
         .remove(&client_data.challenge)
         .ok_or_else(|| err("No pending authentication"))?;
 
-    let credential_id = Passki::base64_decode(&credential.raw_id).map_err(err)?;
+    let credential_id = Passki::base64_decode(&credential.raw_id).map_err(request_failed)?;
 
     // The user handle gives a direct lookup; without it, scan every user for a matching credential
     // ID.
     let mut users = store.users.lock().unwrap();
     let found = match credential.response.user_handle.as_deref() {
         Some(handle) => {
-            let user_id =
-                Uuid::from_slice(&Passki::base64_decode(handle).map_err(err)?).map_err(err)?;
+            let user_id = Uuid::from_slice(&Passki::base64_decode(handle).map_err(request_failed)?)
+                .map_err(request_failed)?;
             users
                 .iter_mut()
                 .find(|(_, user)| user.id == user_id)
@@ -591,9 +599,18 @@ async fn auth_finish(
         }));
     };
 
-    let result = passki
-        .finish_passkey_authentication(&credential, &state, passkey)
-        .map_err(err)?;
+    let result = match passki.finish_passkey_authentication(&credential, &state, passkey) {
+        Ok(result) => result,
+        // The signature was valid, but the counter did not grow: another copy of this passkey may
+        // exist. The sign-in is refused, and the user can still sign in with another passkey.
+        Err(PasskiError::CounterRegression) => {
+            tracing::warn!("Counter regression on a passkey of {username}, it may be cloned");
+            return Err(err(
+                "This passkey may have been copied, sign in with another one",
+            ));
+        }
+        Err(e) => return Err(request_failed(e)),
+    };
 
     // Must be stored: if the next login reports a counter that did not grow, the credential
     // has been cloned.
@@ -620,7 +637,8 @@ async fn auth_finish(
         .map(|bytes| bytes.iter().map(|b| format!("{b:02x}")).collect());
 
     let cookie = start_session(store, &username);
-    res.add_header(SET_COOKIE, cookie, true).map_err(err)?;
+    res.add_header(SET_COOKIE, cookie, true)
+        .map_err(request_failed)?;
 
     Ok(Json(ApiResponse {
         success: true,
@@ -670,7 +688,7 @@ async fn logout(
         format!("{SESSION_COOKIE}=; Max-Age=0; Path=/"),
         true,
     )
-    .map_err(err)?;
+    .map_err(request_failed)?;
     Ok(Json(ApiResponse {
         success: true,
         message: "Signed out".into(),

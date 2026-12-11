@@ -86,15 +86,22 @@ impl actix_web::ResponseError for AppError {
     }
 }
 
+/// Library errors can reveal server details, such as the origins it expects, so the client gets a
+/// generic message and the detail goes to the log.
+fn request_failed(err: impl std::fmt::Display) -> AppError {
+    log::warn!("Passkey request failed: {err}");
+    AppError("Passkey request failed".into())
+}
+
 impl From<PasskiError> for AppError {
     fn from(err: PasskiError) -> Self {
-        AppError(err.to_string())
+        request_failed(err)
     }
 }
 
 impl From<uuid::Error> for AppError {
     fn from(err: uuid::Error) -> Self {
-        AppError(err.to_string())
+        request_failed(err)
     }
 }
 
@@ -583,9 +590,21 @@ async fn auth_finish(
         }));
     };
 
-    let result = state
+    let result = match state
         .passki
-        .finish_passkey_authentication(&credential, &auth_state, passkey)?;
+        .finish_passkey_authentication(&credential, &auth_state, passkey)
+    {
+        Ok(result) => result,
+        // The signature was valid, but the counter did not grow: another copy of this passkey may
+        // exist. The sign-in is refused, and the user can still sign in with another passkey.
+        Err(PasskiError::CounterRegression) => {
+            log::warn!("Counter regression on a passkey of {username}, it may be cloned");
+            return Err(AppError(
+                "This passkey may have been copied, sign in with another one".into(),
+            ));
+        }
+        Err(err) => return Err(err.into()),
+    };
 
     // Must be stored: if the next login reports a counter that did not grow, the credential
     // has been cloned.
@@ -662,7 +681,8 @@ async fn logout(state: web::Data<AppState>, request: HttpRequest) -> HttpRespons
 
 #[actix_web::main]
 async fn main() -> std::io::Result<()> {
-    env_logger::init();
+    // Shows warnings by default, so the detail of failed requests is visible without RUST_LOG.
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
 
     // The domain the passkeys are bound to, the origins allowed to use them, and the name
     // authenticators show in their prompt.

@@ -57,9 +57,9 @@
 use passki::{
     AllAcceptedCredentialsSignal, AttestationConveyancePreference, AuthenticationCredential,
     AuthenticationExtensions, AuthenticationOptions, AuthenticationState, ClientData,
-    CurrentUserDetailsSignal, Passki, PrfAuthenticationInput, PrfEval, PrfRegistrationInput,
-    RegistrationCredential, RegistrationExtensions, RegistrationOptions, RegistrationState,
-    StoredPasskey, UnknownCredentialSignal, UserVerificationRequirement,
+    CurrentUserDetailsSignal, Passki, PasskiError, PrfAuthenticationInput, PrfEval,
+    PrfRegistrationInput, RegistrationCredential, RegistrationExtensions, RegistrationOptions,
+    RegistrationState, StoredPasskey, UnknownCredentialSignal, UserVerificationRequirement,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -80,6 +80,13 @@ use warp::{
 struct AppError(String);
 
 impl Reject for AppError {}
+
+/// Library errors can reveal server details, such as the origins it expects, so the client gets a
+/// generic message and the detail goes to the log.
+fn request_failed(detail: impl std::fmt::Display) -> warp::Rejection {
+    log::warn!("Passkey request failed: {detail}");
+    warp::reject::custom(AppError("Passkey request failed".into()))
+}
 
 /// Converts rejections into HTTP 400 responses with the error message.
 async fn handle_rejection(err: warp::Rejection) -> Result<impl Reply, Infallible> {
@@ -359,7 +366,7 @@ async fn register_start(
             &req.username, // display name
             options,
         )
-        .map_err(|e| warp::reject::custom(AppError(e.to_string())))?;
+        .map_err(request_failed)?;
 
     // Keyed by the challenge, which is what the finish call brings back.
     state
@@ -385,8 +392,8 @@ async fn register_finish(
     let signed_in = session_user(&state.store, token.as_deref());
 
     // The challenge says which pending ceremony this belongs to.
-    let client_data = ClientData::from_base64(&credential.response.client_data_json)
-        .map_err(|e| warp::reject::custom(AppError(e.to_string())))?;
+    let client_data =
+        ClientData::from_base64(&credential.response.client_data_json).map_err(request_failed)?;
 
     let reg_state = state
         .store
@@ -406,7 +413,7 @@ async fn register_finish(
     let passkey = state
         .passki
         .finish_passkey_registration(&credential, &reg_state)
-        .map_err(|e| warp::reject::custom(AppError(e.to_string())))?;
+        .map_err(request_failed)?;
     let resident_key = passkey.rk;
     let backup_eligible = passkey.be;
     let backed_up = passkey.bs;
@@ -414,10 +421,8 @@ async fn register_finish(
     let aaguid =
         (passkey.aaguid != [0u8; 16]).then(|| Uuid::from_bytes(passkey.aaguid).to_string());
 
-    let user_id_bytes = Passki::base64_decode(&reg_state.user.id)
-        .map_err(|e| warp::reject::custom(AppError(e.to_string())))?;
-    let user_id = Uuid::from_slice(&user_id_bytes)
-        .map_err(|e| warp::reject::custom(AppError(e.to_string())))?;
+    let user_id_bytes = Passki::base64_decode(&reg_state.user.id).map_err(request_failed)?;
+    let user_id = Uuid::from_slice(&user_id_bytes).map_err(request_failed)?;
 
     let mut users = state.store.users.lock().unwrap();
     // Checked again, because someone else may have created the account since the start call.
@@ -512,7 +517,7 @@ async fn auth_start(state: AppState, req: AuthStartRequest) -> Result<impl Reply
     let (challenge, auth_state) = state
         .passki
         .start_passkey_authentication(&passkeys, options)
-        .map_err(|e| warp::reject::custom(AppError(e.to_string())))?;
+        .map_err(request_failed)?;
 
     // Keyed by the challenge, which is what the finish call brings back.
     state
@@ -535,8 +540,8 @@ async fn auth_finish(
     credential: AuthenticationCredential,
 ) -> Result<impl Reply, warp::Rejection> {
     // The challenge says which pending ceremony this belongs to.
-    let client_data = ClientData::from_base64(&credential.response.client_data_json)
-        .map_err(|e| warp::reject::custom(AppError(e.to_string())))?;
+    let client_data =
+        ClientData::from_base64(&credential.response.client_data_json).map_err(request_failed)?;
 
     let auth_state = state
         .store
@@ -546,18 +551,15 @@ async fn auth_finish(
         .remove(&client_data.challenge)
         .ok_or_else(|| warp::reject::custom(AppError("No pending authentication".into())))?;
 
-    let credential_id = Passki::base64_decode(&credential.raw_id)
-        .map_err(|e| warp::reject::custom(AppError(e.to_string())))?;
+    let credential_id = Passki::base64_decode(&credential.raw_id).map_err(request_failed)?;
 
     // The user handle gives a direct lookup; without it, scan every user for a matching credential
     // ID.
     let mut users = state.store.users.lock().unwrap();
     let found = match credential.response.user_handle.as_deref() {
         Some(handle) => {
-            let handle_bytes = Passki::base64_decode(handle)
-                .map_err(|e| warp::reject::custom(AppError(e.to_string())))?;
-            let user_id = Uuid::from_slice(&handle_bytes)
-                .map_err(|e| warp::reject::custom(AppError(e.to_string())))?;
+            let handle_bytes = Passki::base64_decode(handle).map_err(request_failed)?;
+            let user_id = Uuid::from_slice(&handle_bytes).map_err(request_failed)?;
             users
                 .iter_mut()
                 .find(|(_, user)| user.id == user_id)
@@ -591,10 +593,21 @@ async fn auth_finish(
         .into_response());
     };
 
-    let result = state
+    let result = match state
         .passki
         .finish_passkey_authentication(&credential, &auth_state, passkey)
-        .map_err(|e| warp::reject::custom(AppError(e.to_string())))?;
+    {
+        Ok(result) => result,
+        // The signature was valid, but the counter did not grow: another copy of this passkey may
+        // exist. The sign-in is refused, and the user can still sign in with another passkey.
+        Err(PasskiError::CounterRegression) => {
+            log::warn!("Counter regression on a passkey of {username}, it may be cloned");
+            return Err(warp::reject::custom(AppError(
+                "This passkey may have been copied, sign in with another one".into(),
+            )));
+        }
+        Err(e) => return Err(request_failed(e)),
+    };
 
     // Must be stored: if the next login reports a counter that did not grow, the credential
     // has been cloned.
@@ -675,6 +688,9 @@ async fn logout(state: AppState, token: Option<String>) -> Result<impl Reply, wa
 
 #[tokio::main]
 async fn main() {
+    // Shows warnings by default, so the detail of failed requests is visible without RUST_LOG.
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
+
     // The domain the passkeys are bound to, the origins allowed to use them, and the name
     // authenticators show in their prompt.
     //

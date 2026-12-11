@@ -42,6 +42,7 @@ der = { version = "0.8", features = ["alloc", "derive"] }
 ed25519-dalek = { version = "3", features = ["rand_core"] }
 env_logger = "0.11"
 getrandom = { version = "0.4", features = ["sys_rng"] }
+log = "0.4"
 p256 = "0.14"
 p384 = "0.14"
 poem = "3"
@@ -51,6 +52,7 @@ salvo = { version = "1", features = ["affix-state", "cors", "logging"] }
 time = "0.3"
 tokio = { version = "1", features = ["full"] }
 tower-http = { version = "0.7", features = ["cors", "trace"] }
+tracing = "0.1"
 tracing-subscriber = "0.3"
 uuid = { version = "1", features = ["v4"] }
 warp = { version = "0.4", features = ["server"] }

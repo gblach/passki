@@ -88,15 +88,22 @@ impl<'r> rocket::response::Responder<'r, 'static> for AppError {
     }
 }
 
+/// Library errors can reveal server details, such as the origins it expects, so the client gets a
+/// generic message and the detail goes to the log.
+fn request_failed(err: impl std::fmt::Display) -> AppError {
+    log::warn!("Passkey request failed: {err}");
+    AppError("Passkey request failed".into())
+}
+
 impl From<PasskiError> for AppError {
     fn from(err: PasskiError) -> Self {
-        AppError(err.to_string())
+        request_failed(err)
     }
 }
 
 impl From<uuid::Error> for AppError {
     fn from(err: uuid::Error) -> Self {
-        AppError(err.to_string())
+        request_failed(err)
     }
 }
 
@@ -578,7 +585,18 @@ fn auth_finish(
         }));
     };
 
-    let result = passki.finish_passkey_authentication(&credential, &auth_state, passkey)?;
+    let result = match passki.finish_passkey_authentication(&credential, &auth_state, passkey) {
+        Ok(result) => result,
+        // The signature was valid, but the counter did not grow: another copy of this passkey may
+        // exist. The sign-in is refused, and the user can still sign in with another passkey.
+        Err(PasskiError::CounterRegression) => {
+            log::warn!("Counter regression on a passkey of {username}, it may be cloned");
+            return Err(AppError(
+                "This passkey may have been copied, sign in with another one".into(),
+            ));
+        }
+        Err(err) => return Err(err.into()),
+    };
 
     // Must be stored: if the next login reports a counter that did not grow, the credential
     // has been cloned.
