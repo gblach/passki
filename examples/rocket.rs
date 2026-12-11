@@ -682,6 +682,9 @@ fn rocket() -> Rocket<Build> {
 
     let figment = rocket::Config::figment().merge(("port", 3000));
 
+    // No CORS layer: the page comes from this server's own origin, so the browser makes no
+    // cross-origin requests. An app with its front end on another origin needs one, and it must
+    // allow exactly the origins given to Passki::new, never any origin.
     rocket::custom(figment)
         .manage(passki)
         .manage(Store::default())

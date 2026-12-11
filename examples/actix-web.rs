@@ -701,6 +701,9 @@ async fn main() -> std::io::Result<()> {
 
     println!("Server starting on http://localhost:3000");
 
+    // No CORS layer: the page comes from this server's own origin, so the browser makes no
+    // cross-origin requests. An app with its front end on another origin needs one, and it must
+    // allow exactly the origins given to Passki::new, never any origin.
     HttpServer::new(move || {
         App::new()
             .app_data(state.clone())

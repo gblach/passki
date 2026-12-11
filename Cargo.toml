@@ -48,10 +48,10 @@ p384 = "0.14"
 poem = "3"
 rocket = { version = "0.5", features = ["json"] }
 rsa = { version = "0.10", default-features = false, features = ["pkcs1v15", "std"] }
-salvo = { version = "1", features = ["affix-state", "cors", "logging"] }
+salvo = { version = "1", features = ["affix-state", "logging"] }
 time = "0.3"
 tokio = { version = "1", features = ["full"] }
-tower-http = { version = "0.7", features = ["cors", "trace"] }
+tower-http = { version = "0.7", features = ["trace"] }
 tracing = "0.1"
 tracing-subscriber = "0.3"
 uuid = { version = "1", features = ["v4"] }

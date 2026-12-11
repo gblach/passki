@@ -69,7 +69,7 @@ use poem::{
         header::{COOKIE, SET_COOKIE},
     },
     listener::TcpListener,
-    middleware::{Cors, Tracing},
+    middleware::Tracing,
     post,
     web::{Data, Json},
 };
@@ -688,6 +688,9 @@ async fn main() -> Result<(), std::io::Error> {
         "Passkeys Demo",
     ));
 
+    // No CORS layer: the page comes from this server's own origin, so the browser makes no
+    // cross-origin requests. An app with its front end on another origin needs one, and it must
+    // allow exactly the origins given to Passki::new, never any origin.
     let app = Route::new()
         .at("/", get(index))
         .at("/register/start", post(register_start))
@@ -696,7 +699,6 @@ async fn main() -> Result<(), std::io::Error> {
         .at("/auth/finish", post(auth_finish))
         .at("/session", get(session))
         .at("/logout", post(logout))
-        .with(Cors::new())
         .with(Tracing)
         .data(passki)
         .data(Store::default());

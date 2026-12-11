@@ -63,7 +63,6 @@ use passki::{
     UserVerificationRequirement,
 };
 use salvo::affix_state;
-use salvo::cors::Cors;
 use salvo::extract::JsonBody;
 use salvo::http::HeaderMap;
 use salvo::http::header::{COOKIE, SET_COOKIE};
@@ -718,6 +717,9 @@ async fn main() {
         "Passkeys Demo",
     ));
 
+    // No CORS layer: the page comes from this server's own origin, so the browser makes no
+    // cross-origin requests. An app with its front end on another origin needs one, and it must
+    // allow exactly the origins given to Passki::new, never any origin.
     let router = Router::new()
         .hoop(affix_state::inject(passki).inject(Store::default()))
         .get(index)
@@ -728,11 +730,7 @@ async fn main() {
         .push(Router::with_path("session").get(session))
         .push(Router::with_path("logout").post(logout));
 
-    // CORS goes on the service, not the router, so it also answers preflight requests that match
-    // no route.
-    let service = Service::new(router)
-        .hoop(Cors::permissive().into_handler())
-        .hoop(Logger::new());
+    let service = Service::new(router).hoop(Logger::new());
 
     println!("Server starting on http://localhost:3000");
     let acceptor = TcpListener::new("0.0.0.0:3000").bind().await;

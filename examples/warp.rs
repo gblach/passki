@@ -750,6 +750,9 @@ async fn main() {
         .and(warp::cookie::optional::<String>(SESSION_COOKIE))
         .and_then(logout);
 
+    // No CORS layer: the page comes from this server's own origin, so the browser makes no
+    // cross-origin requests. An app with its front end on another origin needs one, and it must
+    // allow exactly the origins given to Passki::new, never any origin.
     let routes = index
         .or(register_start)
         .or(register_finish)

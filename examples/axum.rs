@@ -76,7 +76,6 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tower_http::cors::CorsLayer;
 use tower_http::trace::TraceLayer;
 use uuid::Uuid;
 
@@ -700,6 +699,9 @@ async fn main() {
         store: Store::default(),
     };
 
+    // No CORS layer: the page comes from this server's own origin, so the browser makes no
+    // cross-origin requests. An app with its front end on another origin needs one, and it must
+    // allow exactly the origins given to Passki::new, never any origin.
     let app = Router::new()
         .route("/", get(index))
         .route("/register/start", post(register_start))
@@ -708,7 +710,6 @@ async fn main() {
         .route("/auth/finish", post(auth_finish))
         .route("/session", get(session))
         .route("/logout", post(logout))
-        .layer(CorsLayer::permissive())
         .layer(TraceLayer::new_for_http())
         .with_state(state);
 
