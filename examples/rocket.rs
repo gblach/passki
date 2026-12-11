@@ -199,8 +199,9 @@ struct User {
 #[derive(Deserialize)]
 struct RegisterStartRequest {
     username: String,
-    /// Ask for an attestation statement, so the AAGUID names a real authenticator model instead
-    /// of staying all zeros
+    /// Ask for an attestation statement, so the AAGUID names an authenticator model instead of
+    /// staying all zeros. The model is only claimed: this demo installs no roots with
+    /// `Passki::with_attestation_trust`, so any client can name any model.
     #[serde(default)]
     attestation: bool,
 }
@@ -234,7 +235,8 @@ struct ApiResponse {
     /// Registration only: whether the credential is currently backed up (BS flag)
     #[serde(skip_serializing_if = "Option::is_none")]
     backed_up: Option<bool>,
-    /// Registration only: the authenticator model, absent when it stayed anonymous
+    /// Registration only: the authenticator model the client claims, absent when it stayed
+    /// anonymous
     #[serde(skip_serializing_if = "Option::is_none")]
     aaguid: Option<String>,
     /// Registration only: whether this passkey supports PRF
