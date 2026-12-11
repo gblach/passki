@@ -143,6 +143,22 @@ struct Store {
 
     /// Signed-in usernames, keyed by the token in the session cookie.
     sessions: Arc<Mutex<HashMap<String, String>>>,
+
+    /// Key for the stand-in passkeys offered for unknown usernames.
+    decoy_secret: DecoySecret,
+}
+
+/// Random per run, like the in-memory users; a real server keeps it with its other secrets, or
+/// the stand-in passkeys change on restart and give themselves away.
+#[derive(Clone)]
+struct DecoySecret([u8; 32]);
+
+impl Default for DecoySecret {
+    fn default() -> Self {
+        let mut secret = [0; 32];
+        getrandom::fill(&mut secret).expect("Failed to generate decoy secret");
+        Self(secret)
+    }
 }
 
 /// A registered user and their passkeys.
@@ -466,10 +482,12 @@ async fn register_finish(
 async fn auth_start(state: AppState, req: AuthStartRequest) -> Result<impl Reply, warp::Rejection> {
     let passkeys = if let Some(ref username) = req.username {
         let users = state.store.users.lock().unwrap();
-        let user = users
-            .get(username)
-            .ok_or_else(|| warp::reject::custom(AppError("User not found".into())))?;
-        user.passkeys.clone()
+        // An unknown name gets a stand-in passkey rather than an error, so the reply does not
+        // tell which usernames exist.
+        match users.get(username) {
+            Some(user) => user.passkeys.clone(),
+            None => vec![Passki::decoy_passkey(&state.store.decoy_secret.0, username)],
+        }
     } else {
         // No username: an empty list lets the browser offer any passkey.
         vec![]

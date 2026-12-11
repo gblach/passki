@@ -815,3 +815,37 @@ fn test_authentication_result_reports_cleared_flags() {
     assert!(!result.be);
     assert!(!result.bs);
 }
+
+#[test]
+fn test_decoy_passkey_is_stable_per_username() {
+    let secret = [7u8; 32];
+    let alice = Passki::decoy_passkey(&secret, "alice");
+    assert_eq!(alice, Passki::decoy_passkey(&secret, "alice"));
+    assert_eq!(alice.credential_id.len(), 32);
+    assert_ne!(
+        alice.credential_id,
+        Passki::decoy_passkey(&secret, "bob").credential_id
+    );
+    assert_ne!(
+        alice.credential_id,
+        Passki::decoy_passkey(&[8u8; 32], "alice").credential_id
+    );
+}
+
+#[test]
+fn test_decoy_passkey_is_offered_like_a_real_one() {
+    let passki = Passki::new("example.com", &["https://example.com"], "Example");
+    let decoy = Passki::decoy_passkey(&[7u8; 32], "nobody");
+    let (challenge, _) = passki
+        .start_passkey_authentication(
+            std::slice::from_ref(&decoy),
+            AuthenticationOptions::default(),
+        )
+        .unwrap();
+    assert_eq!(challenge.allow_credentials.len(), 1);
+    assert_eq!(
+        challenge.allow_credentials[0].id,
+        Passki::base64_encode(&decoy.credential_id)
+    );
+    assert_eq!(challenge.allow_credentials[0].transports, decoy.transports);
+}

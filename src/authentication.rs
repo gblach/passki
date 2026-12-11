@@ -17,6 +17,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
+use hmac::{Hmac, KeyInit, Mac};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -240,6 +241,30 @@ impl Passki {
         }
 
         Ok(())
+    }
+
+    /// Makes a stand-in passkey for a username that has no account, so that
+    /// [`Passki::start_passkey_authentication`] answers it like a real one and nobody can probe
+    /// which usernames exist.
+    ///
+    /// The credential ID is HMAC-SHA256 of `username` under `secret`, so asking twice for the same
+    /// name gives the same ID, as it would for a real account. `secret` must be random, at least
+    /// 32 bytes, and kept across restarts; otherwise the IDs change and give the decoy away. No
+    /// authenticator holds the ID, so the ceremony can only fail.
+    pub fn decoy_passkey(secret: &[u8], username: &str) -> StoredPasskey {
+        let mut mac = Hmac::<Sha256>::new_from_slice(secret).expect("HMAC accepts any key length");
+        mac.update(username.as_bytes());
+
+        StoredPasskey {
+            credential_id: mac.finalize().into_bytes().to_vec(),
+            // What a phone or laptop passkey reports, the most common kind; an empty list would
+            // stand out against real accounts.
+            transports: vec![
+                AuthenticatorTransport::Hybrid,
+                AuthenticatorTransport::Internal,
+            ],
+            ..StoredPasskey::default()
+        }
     }
 
     /// Starts a passkey authentication: generates a random challenge and returns it alongside

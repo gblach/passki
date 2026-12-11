@@ -24,6 +24,7 @@ ciborium = "0.2"
 ed25519-dalek = { version = "3", optional = true }
 getrandom = "0.4"
 graviola = { version = "0.4", optional = true }
+hmac = "0.13"
 p256 = { version = "0.14", optional = true }
 p384 = { version = "0.14", optional = true }
 rsa = { version = "0.10", default-features = false, features = ["pkcs1v15", "std"], optional = true }
