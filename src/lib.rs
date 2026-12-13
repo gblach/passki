@@ -23,7 +23,8 @@
 //!
 //! # Features
 //!
-//! - Support for multiple cryptographic algorithms (EdDSA/Ed25519, ES256/P-256, RS256/RSA)
+//! - Support for multiple cryptographic algorithms (EdDSA/Ed25519, ES256/P-256, ES384/P-384,
+//!   RS256/RSA, RS384/RSA)
 //! - Replay attack protection via signature counters
 //! - Flexible authenticator selection and user verification options
 //! - Credential exclusion to prevent duplicate registrations
