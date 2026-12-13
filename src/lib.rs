@@ -104,6 +104,11 @@ mod types;
 #[cfg(test)]
 mod tests;
 
+// Compiles the README's code blocks as doctests, so the Quick Start cannot drift from the API.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;
+
 use x509_cert::Certificate;
 
 pub use authentication::{

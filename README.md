@@ -72,7 +72,10 @@ backends are still compiled in that case, so turn off the default features to dr
 ## Quick Start
 
 ```rust
-use passki::{AuthenticationOptions, Passki, RegistrationOptions, StoredPasskey};
+use passki::{
+    AuthenticationCredential, AuthenticationOptions, AuthenticationState, Passki,
+    RegistrationCredential, RegistrationOptions, RegistrationState, Result, StoredPasskey,
+};
 
 let passki = Passki::new(
     "example.com",              // relying party ID (the domain)
@@ -92,30 +95,41 @@ let (registration_challenge, registration_state) = passki.start_passkey_registra
 // Send registration_challenge to the client as JSON, keep registration_state.
 
 // Registration step 2: verify the credential the client created
-let mut stored_passkey = passki.finish_passkey_registration(
-    &registration_credential,
-    &registration_state,
-)?;
-
-// Save stored_passkey in your database, associated with the user.
+fn finish_registration(
+    passki: &Passki,
+    registration_credential: &RegistrationCredential,
+    registration_state: &RegistrationState,
+) -> Result<StoredPasskey> {
+    // Save the returned passkey in your database, associated with the user.
+    passki.finish_passkey_registration(registration_credential, registration_state)
+}
 
 // Authentication step 1: issue a challenge
+let user_passkeys: Vec<StoredPasskey> = Vec::new(); // the user's passkeys, from your database
 let (authentication_challenge, authentication_state) = passki.start_passkey_authentication(
     &user_passkeys,
     AuthenticationOptions::default(),
-)?;
+).expect("default options carry no per-credential PRF inputs to check");
 
 // Authentication step 2: verify the signature
-let result = passki.finish_passkey_authentication(
-    &authentication_credential,
-    &authentication_state,
-    &stored_passkey,
-)?;
+fn finish_authentication(
+    passki: &Passki,
+    authentication_credential: &AuthenticationCredential,
+    authentication_state: &AuthenticationState,
+    stored_passkey: &mut StoredPasskey,
+) -> Result<()> {
+    let result = passki.finish_passkey_authentication(
+        authentication_credential,
+        authentication_state,
+        stored_passkey,
+    )?;
 
-// Persist the new counter, or replay detection has nothing to compare against.
-stored_passkey.counter = result.counter;
-// The spec asks to keep the backup state current too.
-stored_passkey.bs = result.bs;
+    // Persist the new counter, or replay detection has nothing to compare against.
+    stored_passkey.counter = result.counter;
+    // The spec asks to keep the backup state current too.
+    stored_passkey.bs = result.bs;
+    Ok(())
+}
 ```
 
 ## Security Considerations
