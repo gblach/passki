@@ -15,7 +15,7 @@ categories = ["authentication", "cryptography", "web-programming"]
 default = ["rust-crypto"]
 aws-lc-rs = ["dep:aws-lc-rs"]
 graviola = ["dep:graviola"]
-rust-crypto = ["dep:ed25519-dalek", "dep:p256", "dep:p384", "dep:rsa"]
+rust-crypto = ["dep:ed25519-dalek", "dep:hmac", "dep:p256", "dep:p384", "dep:rsa", "dep:sha2"]
 
 [dependencies]
 aws-lc-rs = { version = "1", optional = true }
@@ -24,13 +24,13 @@ ciborium = "0.2"
 ed25519-dalek = { version = "3", optional = true }
 getrandom = "0.4"
 graviola = { version = "0.4", optional = true }
-hmac = "0.13"
+hmac = { version = "0.13", optional = true }
 p256 = { version = "0.14", optional = true }
 p384 = { version = "0.14", optional = true }
 rsa = { version = "0.10", default-features = false, features = ["pkcs1v15", "std"], optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-sha2 = "0.11"
+sha2 = { version = "0.11", optional = true }
 thiserror = "2"
 x509-cert = { version = "0.3", default-features = false, features = ["std"] }
 
@@ -49,6 +49,7 @@ poem = "3"
 rocket = { version = "0.5", features = ["json"] }
 rsa = { version = "0.10", default-features = false, features = ["pkcs1v15", "std"] }
 salvo = { version = "1", features = ["affix-state", "logging"] }
+sha2 = "0.11"
 time = "0.3"
 tokio = { version = "1", features = ["full"] }
 tower-http = { version = "0.7", features = ["trace"] }

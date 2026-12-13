@@ -14,7 +14,8 @@
 
 //! The graviola backend.
 
-use graviola::hashing::{Sha256, Sha384};
+use graviola::hashing::hmac::Hmac;
+use graviola::hashing::{Hash, Sha256, Sha384};
 use graviola::signing::ecdsa::{P256, P384, VerifyingKey as EcdsaVerifyingKey};
 use graviola::signing::eddsa::Ed25519VerifyingKey;
 use graviola::signing::rsa::VerifyingKey as RsaVerifyingKey;
@@ -75,4 +76,27 @@ pub(crate) fn verify_rsa(
         _ => key.verify_pkcs1_sha384(signature, signed_data),
     }
     .map_err(|_| PasskiError::SignatureVerificationFailed)
+}
+
+pub(crate) fn sha256(data: &[u8]) -> [u8; 32] {
+    Sha256::hash(data)
+        .as_ref()
+        .try_into()
+        .expect("SHA-256 output is 32 bytes")
+}
+
+pub(crate) fn sha384(data: &[u8]) -> [u8; 48] {
+    Sha384::hash(data)
+        .as_ref()
+        .try_into()
+        .expect("SHA-384 output is 48 bytes")
+}
+
+pub(crate) fn hmac_sha256(key: &[u8], data: &[u8]) -> [u8; 32] {
+    let mut mac = Hmac::<Sha256>::new(key);
+    mac.update(data);
+    mac.finish()
+        .as_ref()
+        .try_into()
+        .expect("HMAC-SHA256 output is 32 bytes")
 }

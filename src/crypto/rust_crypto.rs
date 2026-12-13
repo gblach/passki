@@ -14,6 +14,7 @@
 
 //! The RustCrypto backend.
 
+use hmac::{Hmac, KeyInit, Mac};
 use p256::ecdsa::signature::Verifier;
 use rsa::BoxedUint;
 use rsa::pkcs1v15::{Signature as RsaSignature, VerifyingKey as RsaVerifyingKey};
@@ -88,4 +89,18 @@ pub(crate) fn verify_rsa(
         ALG_RS384 => verify_rsa_with::<Sha384>(n, e, signed_data, signature),
         _ => Err(PasskiError::UnsupportedAlgorithm(alg)),
     }
+}
+
+pub(crate) fn sha256(data: &[u8]) -> [u8; 32] {
+    Sha256::digest(data).into()
+}
+
+pub(crate) fn sha384(data: &[u8]) -> [u8; 48] {
+    Sha384::digest(data).into()
+}
+
+pub(crate) fn hmac_sha256(key: &[u8], data: &[u8]) -> [u8; 32] {
+    let mut mac = Hmac::<Sha256>::new_from_slice(key).expect("HMAC accepts any key length");
+    mac.update(data);
+    mac.finalize().into_bytes().into()
 }

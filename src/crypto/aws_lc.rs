@@ -18,6 +18,7 @@ use aws_lc_rs::signature::{
     ECDSA_P256_SHA256_ASN1, ECDSA_P384_SHA384_ASN1, ED25519, RSA_PKCS1_2048_8192_SHA256,
     RSA_PKCS1_2048_8192_SHA384, RsaPublicKeyComponents, UnparsedPublicKey,
 };
+use aws_lc_rs::{digest, hmac};
 
 use crate::types::*;
 
@@ -59,4 +60,25 @@ pub(crate) fn verify_rsa(
     RsaPublicKeyComponents { n, e }
         .verify(params, signed_data, signature)
         .map_err(|_| PasskiError::SignatureVerificationFailed)
+}
+
+pub(crate) fn sha256(data: &[u8]) -> [u8; 32] {
+    digest::digest(&digest::SHA256, data)
+        .as_ref()
+        .try_into()
+        .expect("SHA-256 output is 32 bytes")
+}
+
+pub(crate) fn sha384(data: &[u8]) -> [u8; 48] {
+    digest::digest(&digest::SHA384, data)
+        .as_ref()
+        .try_into()
+        .expect("SHA-384 output is 48 bytes")
+}
+
+pub(crate) fn hmac_sha256(key: &[u8], data: &[u8]) -> [u8; 32] {
+    hmac::sign(&hmac::Key::new(hmac::HMAC_SHA256, key), data)
+        .as_ref()
+        .try_into()
+        .expect("HMAC-SHA256 output is 32 bytes")
 }

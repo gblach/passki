@@ -24,7 +24,6 @@
 //! answered by [`crate::trust`] afterwards.
 
 use ciborium::Value;
-use sha2::{Digest, Sha256, Sha384};
 use x509_cert::Certificate;
 use x509_cert::certificate::Version;
 use x509_cert::der::Decode;
@@ -453,7 +452,7 @@ fn verify_apple(
 
     let mut nonce_to_hash = auth_data.to_vec();
     nonce_to_hash.extend_from_slice(client_data_hash);
-    let nonce = Sha256::digest(&nonce_to_hash);
+    let nonce = crypto::sha256(&nonce_to_hash);
 
     let extension = cert_extension(&cert, &OID_APPLE_NONCE).ok_or_else(|| {
         PasskiError::InvalidCertificate(
@@ -735,8 +734,8 @@ pub(crate) fn public_keys_match(tpm_key: &PublicKey, cose_key: &PublicKey) -> bo
 
 fn digest_for_alg(alg: i32, data: &[u8]) -> Result<Vec<u8>> {
     match alg {
-        ALG_ES256 | ALG_RS256 => Ok(Sha256::digest(data).to_vec()),
-        ALG_ES384 | ALG_RS384 => Ok(Sha384::digest(data).to_vec()),
+        ALG_ES256 | ALG_RS256 => Ok(crypto::sha256(data).to_vec()),
+        ALG_ES384 | ALG_RS384 => Ok(crypto::sha384(data).to_vec()),
         _ => Err(PasskiError::UnsupportedAlgorithm(alg)),
     }
 }
@@ -964,8 +963,8 @@ pub(crate) fn parse_tpms_attest(cert_info: &[u8]) -> Result<(u32, u16, Vec<u8>, 
 /// by the digest of the key's `pub_area` under it.
 fn tpm_name(name_alg: u16, pub_area: &[u8]) -> Result<Vec<u8>> {
     let digest = match name_alg {
-        0x000B => Sha256::digest(pub_area).to_vec(),
-        0x000C => Sha384::digest(pub_area).to_vec(),
+        0x000B => crypto::sha256(pub_area).to_vec(),
+        0x000C => crypto::sha384(pub_area).to_vec(),
         _ => {
             return Err(PasskiError::InvalidAttestation(
                 "Unsupported TPM name algorithm".to_string(),

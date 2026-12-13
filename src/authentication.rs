@@ -17,9 +17,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use hmac::{Hmac, KeyInit, Mac};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 
 use crate::attestation::verify_with_key;
 use crate::client_data::{ClientData, ClientDataType};
@@ -252,11 +250,8 @@ impl Passki {
     /// 32 bytes, and kept across restarts; otherwise the IDs change and give the decoy away. No
     /// authenticator holds the ID, so the ceremony can only fail.
     pub fn decoy_passkey(secret: &[u8], username: &str) -> StoredPasskey {
-        let mut mac = Hmac::<Sha256>::new_from_slice(secret).expect("HMAC accepts any key length");
-        mac.update(username.as_bytes());
-
         StoredPasskey {
-            credential_id: mac.finalize().into_bytes().to_vec(),
+            credential_id: crypto::hmac_sha256(secret, username.as_bytes()).to_vec(),
             // What a phone or laptop passkey reports, the most common kind; an empty list would
             // stand out against real accounts.
             transports: vec![
@@ -376,7 +371,7 @@ impl Passki {
         let (flags, counter) = self.parse_auth_data_header(&authenticator_data)?;
 
         let signature = Self::base64_decode(&credential.response.signature)?;
-        let client_data_hash = Sha256::digest(&client_data_bytes);
+        let client_data_hash = crypto::sha256(&client_data_bytes);
 
         // The authenticator signed authData || SHA-256(clientDataJSON).
         let mut signed_data = authenticator_data.clone();

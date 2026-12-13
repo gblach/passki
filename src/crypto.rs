@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! Signature verification, backed by aws-lc-rs, graviola or RustCrypto depending on the enabled
+//! Signature verification, SHA-2 hashing and HMAC, backed by aws-lc-rs, graviola or RustCrypto depending on the enabled
 //! feature.
 //!
 //! Several can be enabled at once, because rust-crypto is a default feature and Cargo merges the
