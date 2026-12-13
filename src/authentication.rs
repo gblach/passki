@@ -333,14 +333,28 @@ impl Passki {
     ///
     /// # Errors
     ///
-    /// Returns an error if:
-    /// * The credential is not in the allowed list
-    /// * The credential is not `stored_passkey`
-    /// * The client data is invalid
-    /// * The challenge doesn't match
-    /// * The origin doesn't match
-    /// * The signature is invalid
-    /// * The counter hasn't increased (possible replay attack)
+    /// * [`PasskiError::Base64Decode`] - a field of `credential` is not valid base64url
+    /// * [`PasskiError::CredentialNotAllowed`] - the credential is not one `state` offered
+    /// * [`PasskiError::CredentialIdMismatch`] - the credential is not `stored_passkey`
+    /// * [`PasskiError::InvalidClientDataJson`], [`PasskiError::MissingClientDataField`],
+    ///   [`PasskiError::InvalidClientDataType`] - the client data is malformed
+    /// * [`PasskiError::ClientDataTypeMismatch`] - the client data is not from an authentication
+    /// * [`PasskiError::ChallengeMismatch`] - the challenge is not the one in `state`
+    /// * [`PasskiError::OriginMismatch`] - the origin is not one of the accepted origins
+    /// * [`PasskiError::CrossOriginNotAllowed`], [`PasskiError::TopOriginMismatch`] - the ceremony
+    ///   ran in an iframe whose page may not embed it; see [`Passki::with_embedding_origins`]
+    /// * [`PasskiError::InvalidAuthenticatorData`], [`PasskiError::InvalidBackupFlags`] - the
+    ///   authenticator data is malformed
+    /// * [`PasskiError::RpIdHashMismatch`] - the assertion is for another relying party
+    /// * [`PasskiError::CborDecode`], [`PasskiError::InvalidCoseKey`],
+    ///   [`PasskiError::UnsupportedAlgorithm`] - the public key in `stored_passkey` is malformed
+    ///   or uses an unsupported algorithm
+    /// * [`PasskiError::SignatureVerificationFailed`] - the signature is invalid
+    /// * [`PasskiError::UserNotPresent`] - the authenticator did not confirm the user was present
+    /// * [`PasskiError::UserVerificationRequired`] - `state` or the credential's `credProtect`
+    ///   policy required user verification and the authenticator did not perform it
+    /// * [`PasskiError::CounterRegression`] - the counter did not increase, so the credential
+    ///   may have been cloned
     pub fn finish_passkey_authentication(
         &self,
         credential: &AuthenticationCredential,

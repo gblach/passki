@@ -364,12 +364,34 @@ impl Passki {
     ///
     /// # Errors
     ///
-    /// Returns an error if:
-    /// * The client data is invalid
-    /// * The challenge doesn't match
-    /// * The origin doesn't match
-    /// * The attestation object is malformed
-    /// * The credential key uses an unsupported algorithm or is malformed
+    /// * [`PasskiError::Base64Decode`] - a field of `credential` is not valid base64url
+    /// * [`PasskiError::InvalidClientDataJson`], [`PasskiError::MissingClientDataField`],
+    ///   [`PasskiError::InvalidClientDataType`] - the client data is malformed
+    /// * [`PasskiError::ClientDataTypeMismatch`] - the client data is not from a registration
+    /// * [`PasskiError::ChallengeMismatch`] - the challenge is not the one in `state`
+    /// * [`PasskiError::OriginMismatch`] - the origin is not one of the accepted origins
+    /// * [`PasskiError::CrossOriginNotAllowed`], [`PasskiError::TopOriginMismatch`] - the ceremony
+    ///   ran in an iframe whose page may not embed it; see [`Passki::with_embedding_origins`]
+    /// * [`PasskiError::CborDecode`], [`PasskiError::InvalidAttestationObject`] - the attestation
+    ///   object is malformed
+    /// * [`PasskiError::InvalidAuthenticatorData`], [`PasskiError::InvalidBackupFlags`],
+    ///   [`PasskiError::NoAttestedCredentialData`] - the authenticator data is malformed
+    /// * [`PasskiError::RpIdHashMismatch`] - the credential belongs to another relying party
+    /// * [`PasskiError::UnsupportedAlgorithm`], [`PasskiError::InvalidCoseKey`] - the credential
+    ///   key uses an unsupported algorithm or is malformed
+    /// * [`PasskiError::UnsupportedAttestationFormat`], [`PasskiError::MissingAttStmtField`],
+    ///   [`PasskiError::InvalidAttestation`], [`PasskiError::InvalidCertificate`],
+    ///   [`PasskiError::SignatureVerificationFailed`] - the attestation statement does not verify
+    /// * [`PasskiError::MissingAttestationChain`], [`PasskiError::InvalidCertificateChain`],
+    ///   [`PasskiError::UntrustedAttestation`] - the attestation fails the policy set with
+    ///   [`Passki::with_attestation_trust`]
+    /// * [`PasskiError::UserNotPresent`] - the authenticator did not confirm the user was present
+    /// * [`PasskiError::UserVerificationRequired`] - `state` required user verification and the
+    ///   authenticator did not perform it
+    /// * [`PasskiError::CredentialProtectionNotApplied`] - an enforced `credProtect` policy was
+    ///   not applied
+    /// * [`PasskiError::CredentialIdMismatch`] - `credential.raw_id` differs from the ID in
+    ///   the authenticator data
     pub fn finish_passkey_registration(
         &self,
         credential: &RegistrationCredential,
